@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 
 RISK_CUTOFF = 0.6
+LINE_FLOOR = 0.
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +20,37 @@ class Policy:
         if mode == 'focus':
             return cls(capacity, capacity, RISK_CUTOFF * .92)
         raise ValueError('未知复核策略')
+
+    def at_line(self, line):
+        if type(line) not in (int, float) or not LINE_FLOOR <= line <= RISK_CUTOFF:
+            raise ValueError('复核风险线须在 0 至 0.60 之间')
+        return replace(self, trigger=float(line))
+
+
+@dataclass(frozen=True, slots=True)
+class LineTrial:
+    line: float
+    dispatched: int
+    anomalies: int
+    normal_cost: int
+
+
+@dataclass(frozen=True, slots=True)
+class LineReview:
+    base_line: float
+    effective_line: float
+    adopted: bool
+    reason: str
+    confirmed: int
+    trials: tuple[LineTrial, ...]
+
+    def __post_init__(self):
+        if self.effective_line > self.base_line:
+            raise ValueError('风险线只能放宽，不能收紧')
+        if self.adopted and self.effective_line >= self.base_line:
+            raise ValueError('换线须低于基准线')
+        if self.confirmed < 0 or not self.trials:
+            raise ValueError('定线缺少回放实绩或对照记录')
 
 
 @dataclass(frozen=True, slots=True)

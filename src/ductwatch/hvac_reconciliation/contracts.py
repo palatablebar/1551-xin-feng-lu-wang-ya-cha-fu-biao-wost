@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from ..filter_inspection.contracts import LineReview
 
 POLICY_VERSION = 'ductwatch.20261125.v1'
 
@@ -26,5 +27,6 @@ class BatchReceipt:
     stamp: str
     batch_hash: str
     policy_hash: str
+    line: LineReview
     totals: LedgerCheck
     decisions: tuple[tuple[str, str, int, str, float], ...]

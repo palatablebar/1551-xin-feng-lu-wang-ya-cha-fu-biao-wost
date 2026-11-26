@@ -55,6 +55,8 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 .scenario-label span, .scenario > label { color: var(--quiet); font-size: 12px; }
 input, select { border: 1px solid var(--line); border-radius: min(7px, var(--radius)); background: var(--bg); color: var(--ink); min-height: 34px; padding: 6px 9px; }
 .scenario input { width: 66px; font-family: var(--font-num); }
+.scenario .risk-line { font: 600 12px/1.4 var(--font-num); color: var(--quiet); border: 1px solid var(--line); border-radius: min(7px, var(--radius)); padding: 8px 10px; background: var(--bg); cursor: help; }
+.scenario .risk-line[data-adopted] { color: var(--accent); border-color: var(--accent); }
 .scenario button { background: var(--accent); border-color: var(--accent); color: var(--button-text, #fff); font-weight: 700; }
 .thermal .kpis { width: 100%; display: grid; grid-template-columns: 1.19fr repeat(4, minmax(0, 1fr)); margin: var(--gap) 0; gap: 6px; }
 .thermal .kpi { background: var(--surface); padding: 13px 11px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }

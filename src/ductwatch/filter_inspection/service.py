@@ -2,7 +2,7 @@ from .operating_ledger import operating_ledger
 from collections import Counter, defaultdict
 from math import exp, isfinite
 
-from .contracts import RuleNotice, Job, Plan, Policy, RISK_CUTOFF
+from .contracts import RuleNotice, Job, Plan, Policy, RISK_CUTOFF, LineReview, LineTrial
 from .constraints import WorkOrder, apply_filter_inspection
 
 
@@ -120,8 +120,64 @@ def allocate(assessments, attention, policy):
     return Plan(tuple(rowlist),policy.capacity,desk.remainder,tuple(sorted(desk.load.items())))
 
 
-def plan_jobs(assessments, attention, capacity, mode='balanced'):
-    return allocate(assessments, frozenset(attention), Policy.select(capacity, mode))
+def plan_jobs(assessments, attention, capacity, mode='balanced', *, line=None):
+    policy = Policy.select(capacity, mode)
+    if line is not None:
+        policy = policy.at_line(line)
+    return allocate(assessments, frozenset(attention), policy)
+
+
+def confirmed_replay(assessments):
+    ordered = sorted((item for item in assessments
+                      if item.raw.observed and item.raw.outcome is not None and isfinite(item.raw.outcome)),
+                     key=lambda item: item.raw.key)
+    return tuple(ordered)
+
+
+def trial_totals(plan, outcomes):
+    dispatched = [job for job in plan.jobs if job.state == '已分派']
+    anomalies = sum(outcomes[job.key] == 1 for job in dispatched)
+    normal_cost = sum(job.cost for job in dispatched if outcomes[job.key] == 0)
+    return len(dispatched), anomalies, normal_cost
+
+
+def candidate_lines(assessments, base_line):
+    values = {item.estimate for item in assessments
+              if isfinite(item.estimate) and item.estimate < base_line}
+    return sorted(values, reverse=True)
+
+
+def select_line(policy, replay, attention):
+    confirmed = confirmed_replay(replay)
+    outcomes = {item.raw.key: item.raw.outcome for item in confirmed}
+    if not confirmed:
+        return LineReview(policy.trigger, policy.trigger, False,
+                          '回放无已确认实绩，沿用原线', 0, (LineTrial(policy.trigger, 0, 0, 0),))
+    base_plan = allocate(confirmed, frozenset(attention), policy)
+    base = LineTrial(policy.trigger, *trial_totals(base_plan, outcomes))
+    trials = [base]
+    passing = []
+    for line in candidate_lines(confirmed, policy.trigger):
+        plan = allocate(confirmed, frozenset(attention), policy.at_line(line))
+        trial = LineTrial(line, *trial_totals(plan, outcomes))
+        trials.append(trial)
+        if trial.anomalies > base.anomalies and trial.normal_cost <= base.normal_cost:
+            passing.append(trial)
+    if not passing:
+        return LineReview(policy.trigger, policy.trigger, False,
+                          '回放未见更多实绩或正常单占用不减', len(confirmed), tuple(trials))
+    chosen = min(passing, key=lambda trial: (-trial.anomalies, trial.normal_cost, -trial.line))
+    return LineReview(policy.trigger, chosen.line, True,
+                      '回放多查已确认实绩且正常单工位未增', len(confirmed), tuple(trials))
+
+
+def line_evidence(review):
+    return [{'核对项': '基准风险线', '取值': round(review.base_line, 4)},
+            {'核对项': '生效风险线', '取值': round(review.effective_line, 4)},
+            {'核对项': '换线结论', '取值': '已换线' if review.adopted else '沿用原线'},
+            {'核对项': '取舍依据', '取值': review.reason},
+            {'核对项': '回放已确认实绩', '取值': review.confirmed},
+            {'核对项': '回放试算线', '取值': '、'.join(f'{trial.line:.4f}' for trial in review.trials)}]
 
 
 def action_evidence(plan):

@@ -28,6 +28,8 @@ def operating_ledger(rows):
     cells = defaultdict(list)
     rechecks = []
     for ticket in rows:
+        if ticket['state'] == '暂停':
+            continue
         if ticket['unmeasured']:
             rechecks.append({'业务安排':'补抄档位、风量及静压','关联单据':ticket['key']})
             continue

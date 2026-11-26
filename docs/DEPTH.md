@@ -30,3 +30,6 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/ductwatch/fan_replay/service.py` | `tests/test_fan_replay.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/ductwatch/flow_subspace/service.py` | `tests/test_flow_subspace.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/ductwatch/flow_subspace/service.py` | `tests/test_flow_subspace.py::test_mismatched_model_input_version_fails` |
+| TRAP-55 | 放宽风险线挤占正常单工位 | 回放对照后仅当多查异常且正常占用不增才换线，否则沿用原线 | `src/ductwatch/filter_inspection/service.py` | `tests/test_filter_inspection.py::test_loosening_is_refused_when_normal_units_take_the_extra_seat` |
+| TRAP-56 | 定线与派单换序 | 回放候选值去重排序，定线只依赖已确认实绩与额度策略 | `src/ductwatch/filter_inspection/service.py` | `tests/test_operation_review.py::test_shuffled_batch_keeps_the_same_line` |
+| TRAP-57 | 实测暂停单混入复标队列 | 暂停单不进标准档复标单与设备核销 | `src/ductwatch/filter_inspection/operating_ledger.py` | `tests/test_operation_review.py::test_paused_tickets_stay_out_of_the_recheck_queue` |

@@ -1,7 +1,7 @@
 from dataclasses import replace
 import pytest
-from ductwatch.filter_inspection.contracts import RISK_CUTOFF, Policy
-from ductwatch.filter_inspection.service import confidence_weight, plan_jobs, recommend
+from ductwatch.filter_inspection.contracts import RISK_CUTOFF, Policy, LineReview, LineTrial
+from ductwatch.filter_inspection.service import confidence_weight, plan_jobs, recommend, select_line
 from ductwatch.fan_replay.contracts import Assessment
 
 
@@ -53,3 +53,62 @@ def test_duplicate_stage_work_rejected(prediction):
     request = Assessment(prediction,RISK_CUTOFF*2,None,None,False)
     with pytest.raises(ValueError,match='重复'):
         plan_jobs([request,request],(),12)
+
+
+def replay_ticket(prediction, key, estimate, outcome, cost=1):
+    # flow_cmh above 1450 makes the ticket cost two seat units, as in expected_load.
+    flow = 1200.0 if cost == 1 else 1600.0
+    raw = replace(prediction, key=key, outcome=outcome, observed=True,
+                  input_values=(177.0, 56.5, flow, 126.5, 50.0, 94.0))
+    return Assessment(raw, estimate, None, None, False)
+
+
+def test_loosening_is_only_accepted_when_it_finds_more_anomalies_at_equal_normal_cost(prediction):
+    policy = Policy.select(2, 'balanced')
+    # Base line only admits the normal ticket; the looser line admits the anomaly too
+    # without spending an extra normal seat.
+    replay = (replay_ticket(prediction, 'n', .70, 0),
+              replay_ticket(prediction, 'a', .50, 1))
+    review = select_line(policy, replay, ())
+    assert review.adopted and review.effective_line < review.base_line == RISK_CUTOFF
+    base = next(trial for trial in review.trials if trial.line == RISK_CUTOFF)
+    assert base.anomalies == 0 and base.normal_cost == 1
+    chosen = next(trial for trial in review.trials if trial.line == review.effective_line)
+    assert chosen.anomalies == 1 and chosen.normal_cost == 1
+
+
+def test_loosening_is_refused_when_normal_units_take_the_extra_seat(prediction):
+    policy = Policy.select(3, 'balanced')
+    # The looser line does admit the normal ticket, but no extra anomaly: it only spends a seat.
+    replay = (replay_ticket(prediction, 'h', .70, 1, cost=2),
+              replay_ticket(prediction, 'n', .50, 0, cost=1))
+    review = select_line(policy, replay, ())
+    assert not review.adopted and review.effective_line == policy.trigger
+    assert review.reason == '回放未见更多实绩或正常单占用不减'
+    looser = next(trial for trial in review.trials if trial.line == .50)
+    assert looser.anomalies == 1 and looser.normal_cost == 1
+
+
+def test_unconfirmed_replay_keeps_base_line(prediction):
+    policy = Policy.select(6, 'focus')
+    censored = Assessment(replace(prediction, key='c', outcome=None, observed=False), .9, None, None, True)
+    review = select_line(policy, (censored,), ())
+    assert not review.adopted and review.confirmed == 0
+    assert review.effective_line == policy.trigger
+
+
+def test_line_review_never_raises_the_base_line():
+    with pytest.raises(ValueError, match='放宽'):
+        LineReview(.5, .6, True, 'x', 3, (LineTrial(.5, 1, 1, 0),))
+    with pytest.raises(ValueError, match='低于'):
+        LineReview(.6, .6, True, 'x', 3, (LineTrial(.6, 1, 1, 0),))
+
+
+def test_effective_line_changes_dispatch_order_independently(prediction):
+    # Same replay content reordered must choose the same effective line.
+    replay = (replay_ticket(prediction, 'h', .7, 1), replay_ticket(prediction, 'n', .55, 0),
+              replay_ticket(prediction, 'm', .58, 0, cost=2))
+    policy = Policy.select(2, 'balanced')
+    forward = select_line(policy, replay, ())
+    backward = select_line(policy, tuple(reversed(replay)), ())
+    assert (forward.adopted, forward.effective_line, forward.trials) == (backward.adopted, backward.effective_line, backward.trials)

@@ -15,4 +15,4 @@
 docker compose exec -T app python -m ductwatch.entry evaluate --input sample_data/duct_checklists_sample.json --capacity 9
 ```
 
-在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。
+在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。摘要栏显示本班生效风险线，悬停可看基准线与换线取舍；同样的定线依据写入复标环节和设备核销凭证，凭证 `policy_hash` 随生效线变化。

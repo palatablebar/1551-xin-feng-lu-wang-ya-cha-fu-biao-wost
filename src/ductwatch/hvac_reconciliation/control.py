@@ -41,7 +41,7 @@ def register_hvac_reconciliation(measurements, estimate):
 def document_control(rows):
     register = []
     for row in rows:
-        if row['state'] not in {'已分派', '暂停', '人工判读'}:
+        if row['state'] not in {'已分派', '人工判读'}:
             continue
         note = register_hvac_reconciliation(row['measurements'], row['estimate'])
         register.append({'单号': row['key'], '区段': row['zone'], '处置': row['state'], **note})

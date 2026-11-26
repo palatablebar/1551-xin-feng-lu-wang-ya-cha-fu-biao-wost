@@ -102,9 +102,12 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     checked_live = calibration_service.validate_predictions(scored, fitted_calibration)
     baseline = monitor_service.fit_baseline(features.train, state.fingerprint)
     drift = monitor_service.scan_current(baseline, features.live, state.fingerprint)
+    replay_drift = monitor_service.scan_current(baseline, features.replay, state.fingerprint)
     coverage = monitor_service.coverage_by_group(features.calibration, features.live)
-    allocation = dispatch_service.plan_jobs(checked_live, drift.domain, capacity, mode)
-    closed = audit_service.close_batch(documents, intake, windows, allocation, state.fingerprint, kernel.name, mode)
+    policy = dispatch_service.Policy.select(capacity, mode)
+    review = dispatch_service.select_line(policy, evaluated, replay_drift.domain)
+    allocation = dispatch_service.plan_jobs(checked_live, drift.domain, capacity, mode, line=review.effective_line)
+    closed = audit_service.close_batch(documents, intake, windows, allocation, state.fingerprint, kernel.name, mode, review)
     states = dict(closed.totals.states)
     overview = [
         {'label': '当班新风机组', 'value': len(allocation.jobs)},
@@ -130,8 +133,11 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         stage_at(3, kernel.name, weight_rows + model_service.inspection_rows(kernel, features) + comparison_rows(scored)),
         stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩', calibration_service.calibration_evidence(performance) + [overtime] + sector),
         stage_at(5, f'{drift.status} · {len(drift.domain)} 张单据需外推判读', monitor_service.shift_evidence(drift, coverage) + operating_shift),
-        stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位', dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
-        stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒', audit_service.reconciliation_evidence(closed) + field_evidence['执行业务单']),
+        stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位',
+                 dispatch_service.action_evidence(allocation) + dispatch_service.line_evidence(review)
+                 + dispatch_service.operating_group(checked_live, allocation)),
+        stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒',
+                 audit_service.reconciliation_evidence(closed) + dispatch_service.line_evidence(review) + field_evidence['执行业务单']),
     ]
     details[6]['operating_rows'] = operating_rows
     details[6]['operating_title'] = '标准档复标单'
@@ -150,6 +156,13 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     details[7]['records'].extend(audit_service.intervention_summary(row_list))
     overview_report = {'capacity' : capacity, 'mode': mode, 'as_of': as_of, 'sample_hash': closed.batch_hash,
               'policy_hash': closed.policy_hash, 'feature_stamp': state.fingerprint,
+              'risk_line': closed.line.effective_line, 'risk_line_review': {
+                'base': closed.line.base_line, 'effective': closed.line.effective_line,
+                'adopted': closed.line.adopted, 'reason': closed.line.reason,
+                'confirmed': closed.line.confirmed,
+                'trials': [{'line': trial.line, 'dispatched': trial.dispatched,
+                            'anomalies': trial.anomalies, 'normal_cost': trial.normal_cost}
+                           for trial in closed.line.trials]},
               'model': kernel.name, 'run_id': closed.stamp, 'object_name': DISPLAY['object_name'],
               'unit': DISPLAY['unit'], 'sections': details, 'flow_counts': list(states.items()),
               'measures': {'pressure_pa': ('滤网压差', 'Pa'),

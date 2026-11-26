@@ -162,6 +162,13 @@ function redraw(data) {
     byId('stamp').textContent = data.run_id;
     byId('capacity').value = data.capacity;
     byId('mode').value = data.mode;
+    const line = byId('risk-line');
+    if (line && data.risk_line_review) {
+        const review = data.risk_line_review;
+        line.textContent = `风险线 ${format.format(data.risk_line)}`;
+        line.title = `${review.adopted ? '已换线' : '沿用原线'} · 基准 ${format.format(review.base)} · ${review.reason}`;
+        line.toggleAttribute('data-adopted', review.adopted);
+    }
     byId('kpis').replaceChildren(...data.metrics.map(item => {
         const result = node('div',undefined,'kpi');
         result.append(node('dt',item.label),node('dd',item.value));

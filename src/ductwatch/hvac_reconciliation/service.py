@@ -17,8 +17,10 @@ def data_fingerprint(records):
     return sha256(emit_bytes(sorted(per_record.items()))).hexdigest()
 
 
-def policy_fingerprint(capacity, mode, feature_id, model_kind):
+def policy_fingerprint(capacity, mode, feature_id, model_kind, line=None):
     contract = {'rule':POLICY_VERSION,'strategy':mode,'quantity':capacity,'features':feature_id,'model':model_kind}
+    if line is not None:
+        contract['risk_line'] = round(float(line), 4)
     return blake2s(emit_bytes(contract),digest_size=8).hexdigest()
 
 
@@ -44,14 +46,14 @@ def check_flow(intake, windows, dispatched):
                        dispatched.capacity,spend,dispatched.balance,tuple(sorted(phases.items())))
 
 
-def close_batch(dataset,intake,windows,dispatched,feature_id,model_kind,mode):
+def close_batch(dataset,intake,windows,dispatched,feature_id,model_kind,mode,line):
     summarized=check_flow(intake,windows,dispatched)
     origin=data_fingerprint(dataset)
-    policy=policy_fingerprint(dispatched.capacity,mode,feature_id,model_kind)
+    policy=policy_fingerprint(dispatched.capacity,mode,feature_id,model_kind,line.effective_line)
     entries=tuple((row.key,row.state,row.cost,row.reason,row.estimate) for row in dispatched.jobs)
     with_rows=tuple(sha256(emit_bytes(row)).hexdigest() for row in entries)
     stamp=blake2s(emit_bytes((origin,policy,with_rows,asdict(summarized))),digest_size=8).hexdigest()
-    return BatchReceipt(stamp,origin,policy,summarized,entries)
+    return BatchReceipt(stamp,origin,policy,line,summarized,entries)
 
 
 def compare(before, after):
